@@ -85,7 +85,7 @@
     <!-- 모래 -->
     <path id="sandTop" fill="url(#sand)"/>
     <path id="sandBot" fill="url(#sand)"/>
-    <line id="stream" x1="100" y1="158" x2="100" y2="290" stroke="#e0ad4c" stroke-width="2.4" stroke-dasharray="3 2.2" stroke-linecap="round"/>
+    <g id="grains"></g>
     <!-- 유리 테두리·반사광 -->
     <path id="glassLine" fill="none" stroke="#8fb0c2" stroke-width="1.6" stroke-opacity=".9"/>
     <path d="M52 44 C50 80 62 108 82 132" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
@@ -170,29 +170,96 @@
     $('#glass').setAttribute('d', d); $('#glassLine').setAttribute('d', d);
   })();
 
-  function drawSand(f) {               // f: 위에 남은 모래 비율(0~1)
+  // 위 모래 표면(가운데가 깔때기처럼 꺼짐) · 아래 모래 더미(가운데가 봉긋)
+  const geo = { ys: START, wt: hw(START), yb: BOT, wb: hw(BOT), mound: 0 };
+  let dipTop = 0, settling = false;
+  const surfTop = x => geo.ys + dipTop * (1 - Math.min(1, ((x - CX) / geo.wt) ** 2));
+  const surfBot = x => geo.yb - geo.mound * (1 - Math.min(1, ((x - CX) / geo.wb) ** 2));
+
+  function drawSand(f, dt) {           // f: 위에 남은 모래 비율(0~1)
     f = Math.min(1, Math.max(0, f));
     const ys = yFor(TT, f * SAND);
+    const goal = (running && f > 0) ? Math.min(10, (NECK - ys) * 0.32) : (f >= 0.999 ? 0 : dipTop);
+    dipTop += (goal - dipTop) * Math.min(1, dt * 1.2);
+    dipTop = Math.min(dipTop, (NECK - ys) * 0.45);
+    settling = Math.abs(goal - dipTop) > 0.02;
+    geo.ys = ys; geo.wt = hw(ys);
     let d = '';
     if (NECK - ys > 0.4) {
-      const { L, R } = sides(ys, NECK), dip = Math.min(6, (NECK - ys) * 0.22);
+      const { L, R } = sides(ys, NECK);
       d = 'M' + L.map(q => p(...q)).join(' L') + ' L' + R.reverse().map(q => p(...q)).join(' L') +
-          ` Q${p(CX, ys + 2 * dip)} ${p(L[0][0], ys)}Z`;
+          ` Q${p(CX, ys + 2 * dipTop)} ${p(L[0][0], ys)}Z`;
     }
     $('#sandTop').setAttribute('d', d);
 
     const yb = yFor(BT, (1 - f) * SAND);
     let d2 = '', mound = 0;
     if (BOT - yb > 0.4) {
-      const { L, R } = sides(yb, BOT); mound = Math.min(9, (BOT - yb) * 0.4);
+      const { L, R } = sides(yb, BOT); mound = Math.min(12, (BOT - yb) * 0.6);
       d2 = 'M' + L.map(q => p(...q)).join(' L') + ' L' + R.reverse().map(q => p(...q)).join(' L') +
            ` Q${p(CX, yb - 2 * mound)} ${p(L[0][0], yb)}Z`;
     }
+    geo.yb = yb; geo.wb = hw(yb); geo.mound = mound;
     $('#sandBot').setAttribute('d', d2);
+  }
 
-    const st = $('#stream');
-    st.setAttribute('y2', (yb - mound).toFixed(2));
-    st.style.display = (running && f > 0) ? '' : 'none';
+  // ---------- 모래 알갱이 ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const LIGHT = ['#f2cd7a', '#e8b85a', '#d9a441', '#e0ad4c'], DARK = ['#c8923a', '#b98232', '#a8742b'];
+  const pool = [];
+  for (let i = 0; i < 180; i++) {
+    const c = document.createElementNS(NS, 'circle'); c.style.display = 'none';
+    $('#grains').appendChild(c); pool.push({ el: c, on: false });
+  }
+  let alive = 0, fallAcc = 0, slideAcc = 0;
+  function spawn(kind, x, y, vx, vy, r, colors) {
+    const g = pool.find(q => !q.on); if (!g) return;
+    Object.assign(g, { on: true, kind, x, y, vx, vy, life: 1, max: 1 });
+    g.el.setAttribute('r', r.toFixed(2));
+    g.el.setAttribute('fill', colors[Math.random() * colors.length | 0]);
+    g.el.style.opacity = 1; g.el.style.display = ''; alive++;
+  }
+  function kill(g) { g.on = false; g.el.style.display = 'none'; alive--; }
+  function clearGrains() { pool.forEach(g => g.on && kill(g)); fallAcc = slideAcc = 0; }
+
+  function stepGrains(dt, f) {
+    if (running && f > 0.0005) {
+      fallAcc += dt * 65;                                  // 목에서 떨어지는 알갱이
+      while (fallAcc >= 1) {
+        fallAcc--;
+        spawn('fall', CX + (Math.random() - .5) * 2.6, NECK - 2 + Math.random() * 2,
+              (Math.random() - .5) * 6, 15 + Math.random() * 25, 0.7 + Math.random() * 0.65, LIGHT);
+      }
+      if (dipTop > 1) {                                    // 위 표면에서 가운데로 미끄러지는 알갱이
+        slideAcc += dt * 9;
+        while (slideAcc >= 1) {
+          slideAcc--;
+          const s = Math.random() < .5 ? -1 : 1, x = CX + s * (0.2 + Math.random() * 0.7) * geo.wt;
+          spawn('slide', x, surfTop(x), -s * (5 + Math.random() * 8), 0, 0.65 + Math.random() * 0.5, DARK);
+        }
+      }
+    }
+    for (const g of pool) {
+      if (!g.on) continue;
+      if (g.kind === 'fall') {
+        g.vy += 650 * dt; g.x += g.vx * dt; g.y += g.vy * dt;
+        const s = surfBot(g.x);
+        if (g.y >= s) {                                    // 더미에 닿으면 옆으로 굴러 내림
+          g.kind = 'roll'; g.y = s;
+          g.vx = (Math.random() < .5 ? -1 : 1) * (12 + Math.random() * 32);
+          g.life = g.max = 0.3 + Math.random() * 0.5;
+        }
+      } else if (g.kind === 'roll') {
+        g.x += g.vx * dt; g.vx *= Math.pow(0.15, dt);
+        g.y = surfBot(g.x) - 0.3; g.life -= dt;
+        g.el.style.opacity = Math.max(0, g.life / g.max);
+        if (g.life <= 0 || Math.abs(g.x - CX) > geo.wb - 1) { kill(g); continue; }
+      } else {                                             // slide
+        g.x += g.vx * dt; g.y = surfTop(g.x) + 0.2;
+        if ((g.vx > 0 && g.x >= CX - 0.8) || (g.vx < 0 && g.x <= CX + 0.8) || NECK - geo.ys < 1) { kill(g); continue; }
+      }
+      g.el.setAttribute('cx', g.x.toFixed(2)); g.el.setAttribute('cy', g.y.toFixed(2));
+    }
   }
 
   // ---------- 타이머 상태 ----------
@@ -208,7 +275,7 @@
   function render() {
     const r = cur();
     $('#time').textContent = fmt(r);
-    drawSand(total > 0 ? r / total : 0);
+    needDraw = true;
     const main = $('#main'), st = $('#status');
     if (ringing) { main.textContent = '🔕 알람 끄기'; st.textContent = '시간이 다 됐어요!'; }
     else if (finished) { main.textContent = '↺ 다시'; st.textContent = '시간이 다 됐어요!'; }
@@ -221,18 +288,29 @@
     document.body.classList.toggle('done', finished && ringing);
   }
 
-  function loop() { if (!running) return; check(); render(); requestAnimationFrame(loop); }
+  let needDraw = true, last = performance.now(), lastSec = -1;
+  function frame(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t;
+    check();
+    const r = cur();
+    if (running) { const sec = Math.ceil(r / 1000); if (sec !== lastSec) { lastSec = sec; render(); } }
+    if (running || alive > 0 || needDraw || settling) {
+      const f = total > 0 ? r / total : 0;
+      drawSand(f, dt); stepGrains(dt, f); needDraw = false;
+    }
+    requestAnimationFrame(frame);
+  }
   function check() { if (running && Date.now() >= endAt) finish(); }
   setInterval(() => { if (running) { check(); if (document.hidden) render(); } }, 250); // 창이 가려져 있어도 알람
 
-  function flip() { const g = $('#hg'); g.classList.remove('flip'); void g.getBoundingClientRect(); g.classList.add('flip'); }
+  function flip() { clearGrains(); dipTop = 0; const g = $('#hg'); g.classList.remove('flip'); void g.getBoundingClientRect(); g.classList.add('flip'); }
   function saveLast() { try { localStorage.setItem('hourglass_last', total); } catch (e) {} }
 
   function start() {
     ensureAudio();
     if (remaining <= 0) return;
     endAt = Date.now() + remaining; running = true; keepAwake(true);
-    render(); requestAnimationFrame(loop);
+    render();
   }
   function pause() { remaining = Math.max(0, endAt - Date.now()); running = false; keepAwake(false); render(); }
   function finish() {
@@ -344,6 +422,7 @@
   document.querySelectorAll('button').forEach(b => b.addEventListener('mouseup', () => b.blur()));
 
   render();
+  requestAnimationFrame(frame);
 })();
 </script>
 </body>
