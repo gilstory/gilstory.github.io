@@ -1,9 +1,9 @@
 {
  "version": 3,
- "updatedAt": "2026-12-01 18:36",
+ "updatedAt": "2026-12-02 21:16",
  "source": "키움 그리드 계좌 OpenAPI 조회 ('현황 보기' 버튼)",
- "asOf": "2026-12-01",
- "price": 4715,
+ "asOf": "2026-12-02",
+ "price": 4935,
  "cycleStart": "2026-09-14",
  "cfg": {
   "anchorTier": 15,
@@ -20,8 +20,8 @@
   "qty": 9267,
   "cost": 41511310,
   "avg": 4479.48,
-  "evalPL": 2169825,
-  "cash": 46922376,
+  "evalPL": 4208265,
+  "cash": 56861200,
   "openOrders": 0
  },
  "hold": {
