@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모래시계 타이머</title>
+<style>
+  :root{
+    --ink:#3b2f22; --sub:#7a6650; --accent:#c98a2b; --accent-d:#a86f1c;
+    --btn:#fffdf8; --line:#dccdb4; --done:#c0392b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(circle at 40% 30%,#fffaf0 0%,#f1e6d2 70%,#e8d9bf 100%);
+    color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+    display:flex;
+    padding:2vh 3vw;user-select:none;-webkit-user-select:none;overflow:auto;
+  }
+  .stage{display:flex;align-items:center;justify-content:center;gap:5vw;flex-wrap:wrap;width:100%;margin:auto}
+  #hg{height:min(84vh,95vw);width:auto;max-width:48vw;filter:drop-shadow(0 10px 18px rgba(70,45,15,.25));transform-origin:50% 50%}
+  #hg.flip{animation:flip .7s cubic-bezier(.4,.1,.3,1)}
+  @keyframes flip{from{transform:rotate(180deg)}to{transform:rotate(0deg)}}
+  body.done #hg{animation:shake .5s ease-in-out infinite}
+  @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+
+  .panel{display:flex;flex-direction:column;align-items:center;gap:2.2vh;min-width:300px}
+  #time{
+    font-size:clamp(56px,15vh,170px);font-weight:700;letter-spacing:.02em;line-height:1;
+    font-variant-numeric:tabular-nums;font-family:"Consolas","Malgun Gothic",monospace;
+    cursor:ns-resize;
+  }
+  body.done #time{color:var(--done);animation:blink 1s steps(2,start) infinite}
+  @keyframes blink{to{visibility:hidden}}
+  #status{font-size:clamp(16px,2.6vh,26px);color:var(--sub);min-height:1.4em}
+  body.done #status{color:var(--done);font-weight:700}
+
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  button{
+    font:inherit;font-size:clamp(16px,2.6vh,24px);font-weight:600;color:var(--ink);
+    background:var(--btn);border:2px solid var(--line);border-radius:14px;
+    padding:.55em 1em;cursor:pointer;min-width:4.2em;
+    box-shadow:0 2px 0 rgba(120,90,50,.15);transition:transform .06s,background .15s,border-color .15s;
+  }
+  button:hover{border-color:var(--accent)}
+  button:active{transform:translateY(2px);box-shadow:none}
+  button.on{background:#f7e2b8;border-color:var(--accent)}
+  button.adj{min-width:5.2em;font-size:clamp(18px,3vh,28px)}
+  #main{background:var(--accent);border-color:var(--accent-d);color:#fff;min-width:7.5em;font-size:clamp(20px,3.4vh,32px)}
+  #main:hover{background:var(--accent-d)}
+  body.done #main{background:var(--done);border-color:#922}
+  .hint{font-size:clamp(12px,1.6vh,15px);color:var(--sub);text-align:center;line-height:1.6}
+  .hint button{font-size:inherit;padding:.25em .7em;min-width:0;border-radius:10px;font-weight:500}
+  @media (max-aspect-ratio:1/1){
+    .stage{gap:2vh} #hg{height:40vh;max-width:80vw} .panel{gap:1.4vh}
+    #time{font-size:clamp(48px,11vh,150px)}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <svg id="hg" viewBox="0 0 200 320" aria-label="모래시계">
+    <defs>
+      <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#a5672f"/><stop offset=".5" stop-color="#7b4a1f"/><stop offset="1" stop-color="#5e3815"/>
+      </linearGradient>
+      <linearGradient id="pillar" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#6b4019"/><stop offset=".45" stop-color="#b07338"/><stop offset="1" stop-color="#5e3815"/>
+      </linearGradient>
+      <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f6d27e"/><stop offset="1" stop-color="#d9a441"/>
+      </linearGradient>
+      <linearGradient id="glassFill" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#e3f1f8" stop-opacity=".55"/>
+        <stop offset=".5" stop-color="#ffffff" stop-opacity=".25"/>
+        <stop offset="1" stop-color="#cfe3ee" stop-opacity=".55"/>
+      </linearGradient>
+    </defs>
+    <!-- 기둥 -->
+    <rect x="24" y="22" width="8" height="276" rx="3" fill="url(#pillar)"/>
+    <rect x="168" y="22" width="8" height="276" rx="3" fill="url(#pillar)"/>
+    <!-- 유리 -->
+    <path id="glass" fill="url(#glassFill)"/>
+    <!-- 모래 -->
+    <path id="sandTop" fill="url(#sand)"/>
+    <path id="sandBot" fill="url(#sand)"/>
+    <line id="stream" x1="100" y1="158" x2="100" y2="290" stroke="#e0ad4c" stroke-width="2.4" stroke-dasharray="3 2.2" stroke-linecap="round"/>
+    <!-- 유리 테두리·반사광 -->
+    <path id="glassLine" fill="none" stroke="#8fb0c2" stroke-width="1.6" stroke-opacity=".9"/>
+    <path d="M52 44 C50 80 62 108 82 132" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+    <path d="M52 276 C50 250 58 226 72 208" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".4"/>
+    <!-- 받침 -->
+    <rect x="16" y="8" width="168" height="18" rx="7" fill="url(#wood)"/>
+    <rect x="16" y="294" width="168" height="18" rx="7" fill="url(#wood)"/>
+    <rect x="22" y="11" width="156" height="3" rx="1.5" fill="#fff" opacity=".18"/>
+    <rect x="22" y="297" width="156" height="3" rx="1.5" fill="#fff" opacity=".18"/>
+  </svg>
+
+  <div class="panel">
+    <div id="time" title="마우스 휠로도 1분씩 조절됩니다">05:00</div>
+    <div id="status">준비</div>
+    <div class="row" id="presets">
+      <button data-min="5">5분</button>
+      <button data-min="10">10분</button>
+      <button data-min="20">20분</button>
+      <button data-min="30">30분</button>
+    </div>
+    <div class="row">
+      <button class="adj" id="minus">− 1분</button>
+      <button class="adj" id="plus">+ 1분</button>
+    </div>
+    <div class="row">
+      <button id="main">▶ 시작</button>
+      <button id="reset">↺ 처음으로</button>
+      <button id="full">⛶ 전체화면</button>
+    </div>
+    <div class="hint">
+      스페이스: 시작/멈춤 · ↑↓: 1분 더하기/빼기 · R: 처음으로 · F: 전체화면<br>
+      <button id="test">🔈 알람 소리 미리 듣기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const MIN = 60000, MAXMS = 99 * MIN;
+
+  // ---------- 모래시계 모양(유리 안쪽 반폭) ----------
+  const CX = 100, TOP = 26, NECK = 160, BOT = 294, START = 50;
+  function hw(y) {
+    const t = y <= NECK ? (NECK - y) / (NECK - TOP) : (y - NECK) / (BOT - NECK);
+    const s = Math.sin(Math.min(1, Math.max(0, t) * 1.15) * Math.PI / 2);
+    return 4.2 + 55.5 * Math.pow(s, 1.25);
+  }
+  // 넓이 표(모래 양에 맞는 높이를 찾기 위함)
+  const STEP = 0.25;
+  function table(from, to) {           // from → to 방향으로 누적 넓이
+    const ys = [], as = []; let acc = 0, dir = Math.sign(to - from);
+    for (let y = from; dir > 0 ? y <= to : y >= to; y += dir * STEP) {
+      ys.push(y); as.push(acc); acc += 2 * hw(y + dir * STEP / 2) * STEP;
+    }
+    return { ys, as };
+  }
+  const TT = table(NECK, TOP);         // 목에서 위로
+  const BT = table(BOT, NECK);         // 바닥에서 위로
+  function yFor(T, area) {
+    if (area <= 0) return T.ys[0];
+    for (let i = 1; i < T.as.length; i++) {
+      if (T.as[i] >= area) {
+        const k = (area - T.as[i - 1]) / (T.as[i] - T.as[i - 1]);
+        return T.ys[i - 1] + (T.ys[i] - T.ys[i - 1]) * k;
+      }
+    }
+    return T.ys[T.ys.length - 1];
+  }
+  let SAND = 0; for (let y = START; y < NECK; y += STEP) SAND += 2 * hw(y + STEP / 2) * STEP;
+
+  const p = (x, y) => x.toFixed(2) + ' ' + y.toFixed(2);
+  function sides(y1, y2, off = 0) {
+    const n = Math.max(2, Math.ceil(Math.abs(y2 - y1) / 2)), L = [], R = [];
+    for (let i = 0; i <= n; i++) { const y = y1 + (y2 - y1) * i / n, w = hw(y) + off; L.push([CX - w, y]); R.push([CX + w, y]); }
+    return { L, R };
+  }
+  // 유리
+  (() => {
+    const { L, R } = sides(TOP, BOT, 2.4);
+    const d = 'M' + L.map(q => p(...q)).join(' L') + ' L' + R.reverse().map(q => p(...q)).join(' L') + 'Z';
+    $('#glass').setAttribute('d', d); $('#glassLine').setAttribute('d', d);
+  })();
+
+  function drawSand(f) {               // f: 위에 남은 모래 비율(0~1)
+    f = Math.min(1, Math.max(0, f));
+    const ys = yFor(TT, f * SAND);
+    let d = '';
+    if (NECK - ys > 0.4) {
+      const { L, R } = sides(ys, NECK), dip = Math.min(6, (NECK - ys) * 0.22);
+      d = 'M' + L.map(q => p(...q)).join(' L') + ' L' + R.reverse().map(q => p(...q)).join(' L') +
+          ` Q${p(CX, ys + 2 * dip)} ${p(L[0][0], ys)}Z`;
+    }
+    $('#sandTop').setAttribute('d', d);
+
+    const yb = yFor(BT, (1 - f) * SAND);
+    let d2 = '', mound = 0;
+    if (BOT - yb > 0.4) {
+      const { L, R } = sides(yb, BOT); mound = Math.min(9, (BOT - yb) * 0.4);
+      d2 = 'M' + L.map(q => p(...q)).join(' L') + ' L' + R.reverse().map(q => p(...q)).join(' L') +
+           ` Q${p(CX, yb - 2 * mound)} ${p(L[0][0], yb)}Z`;
+    }
+    $('#sandBot').setAttribute('d', d2);
+
+    const st = $('#stream');
+    st.setAttribute('y2', (yb - mound).toFixed(2));
+    st.style.display = (running && f > 0) ? '' : 'none';
+  }
+
+  // ---------- 타이머 상태 ----------
+  let total = 5 * MIN, remaining = 5 * MIN, running = false, endAt = 0, finished = false;
+  try { const v = +localStorage.getItem('hourglass_last'); if (v >= MIN && v <= MAXMS) total = remaining = v; } catch (e) {}
+
+  const cur = () => running ? Math.max(0, endAt - Date.now()) : remaining;
+  function fmt(ms) {
+    const s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+    return String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function render() {
+    const r = cur();
+    $('#time').textContent = fmt(r);
+    drawSand(total > 0 ? r / total : 0);
+    const main = $('#main'), st = $('#status');
+    if (ringing) { main.textContent = '🔕 알람 끄기'; st.textContent = '시간이 다 됐어요!'; }
+    else if (finished) { main.textContent = '↺ 다시'; st.textContent = '시간이 다 됐어요!'; }
+    else if (running) { main.textContent = '⏸ 멈춤'; st.textContent = '모래가 내려가는 중…'; }
+    else if (remaining < total) { main.textContent = '▶ 계속'; st.textContent = '잠시 멈춤'; }
+    else { main.textContent = '▶ 시작'; st.textContent = '준비'; }
+    document.querySelectorAll('#presets button').forEach(b =>
+      b.classList.toggle('on', !running && !finished && remaining === total && +b.dataset.min * MIN === total));
+    document.title = finished ? '⏰ 시간 끝!' : running ? '⏳ ' + fmt(r) : '모래시계 타이머';
+    document.body.classList.toggle('done', finished && ringing);
+  }
+
+  function loop() { if (!running) return; check(); render(); requestAnimationFrame(loop); }
+  function check() { if (running && Date.now() >= endAt) finish(); }
+  setInterval(() => { if (running) { check(); if (document.hidden) render(); } }, 250); // 창이 가려져 있어도 알람
+
+  function flip() { const g = $('#hg'); g.classList.remove('flip'); void g.getBoundingClientRect(); g.classList.add('flip'); }
+  function saveLast() { try { localStorage.setItem('hourglass_last', total); } catch (e) {} }
+
+  function start() {
+    ensureAudio();
+    if (remaining <= 0) return;
+    endAt = Date.now() + remaining; running = true; keepAwake(true);
+    render(); requestAnimationFrame(loop);
+  }
+  function pause() { remaining = Math.max(0, endAt - Date.now()); running = false; keepAwake(false); render(); }
+  function finish() {
+    running = false; remaining = 0; finished = true; keepAwake(false);
+    startAlarm(); render();
+  }
+  function reset(withFlip = true) {
+    stopAlarm();
+    const used = finished || cur() < total;
+    running = false; finished = false; remaining = total; keepAwake(false);
+    if (withFlip && used) flip();
+    render();
+  }
+  function setPreset(min) { stopAlarm(); const used = finished || cur() < total; total = remaining = min * MIN; running = false; finished = false; keepAwake(false); saveLast(); if (used) flip(); render(); }
+
+  function adjust(dm) {
+    const d = dm * MIN;
+    if (finished) {                     // 끝난 뒤 +1분 → 1분짜리 새로 준비
+      if (dm < 0) return;
+      stopAlarm(); finished = false; total = remaining = MIN; flip(); render(); return;
+    }
+    if (running) {
+      const r = endAt - Date.now(), nr = r + d;
+      if (nr <= 0 || nr > MAXMS) return;
+      endAt += d; total = Math.min(MAXMS, Math.max(total + d, nr));
+    } else if (remaining === total) {   // 시작 전: 설정 시간 자체를 바꿈
+      const nt = Math.round((total + d) / MIN) * MIN;
+      if (nt < MIN || nt > MAXMS) return;
+      total = remaining = nt; saveLast();
+    } else {                            // 멈춘 상태
+      const nr = remaining + d;
+      if (nr <= 0 || nr > MAXMS) return;
+      remaining = nr; total = Math.min(MAXMS, Math.max(total + d, nr));
+    }
+    render();
+  }
+
+  // ---------- 알람 소리 ----------
+  let ac = null, ringing = false, ringTimer = null, ringStop = null;
+  function ensureAudio() {
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+    } catch (e) { ac = null; }
+  }
+  function tone(freq, t, dur, vol, type = 'sine') {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function chime() {
+    if (!ac) return;
+    const t = ac.currentTime + 0.03;
+    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+      tone(f, t + i * 0.16, 0.7, 0.32);
+      tone(f * 2, t + i * 0.16, 0.25, 0.06, 'triangle');
+    });
+  }
+  function startAlarm() {
+    ensureAudio(); ringing = true; chime();
+    clearInterval(ringTimer); clearTimeout(ringStop);
+    ringTimer = setInterval(chime, 1500);
+    ringStop = setTimeout(() => { stopAlarm(); render(); }, 60000);   // 1분 뒤 자동으로 멈춤
+  }
+  function stopAlarm() { ringing = false; clearInterval(ringTimer); clearTimeout(ringStop); }
+
+  // ---------- 화면 꺼짐 방지(지원하는 브라우저만) ----------
+  let wl = null;
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); }
+      else if (!on && wl) { await wl.release(); wl = null; }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && running) keepAwake(true); });
+
+  function toggleFull() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.();
+  }
+  function mainAction() {
+    if (ringing) { stopAlarm(); render(); return; }
+    if (finished) { reset(); return; }
+    running ? pause() : start();
+  }
+
+  // ---------- 이벤트 ----------
+  document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', () => setPreset(+b.dataset.min)));
+  $('#plus').addEventListener('click', () => adjust(1));
+  $('#minus').addEventListener('click', () => adjust(-1));
+  $('#main').addEventListener('click', mainAction);
+  $('#reset').addEventListener('click', () => reset());
+  $('#full').addEventListener('click', toggleFull);
+  $('#test').addEventListener('click', () => { ensureAudio(); chime(); });
+  $('#time').addEventListener('wheel', e => { e.preventDefault(); adjust(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'enter') { e.preventDefault(); mainAction(); }
+    else if (k === 'arrowup' || k === 'arrowright' || k === '+') { e.preventDefault(); adjust(1); }
+    else if (k === 'arrowdown' || k === 'arrowleft' || k === '-') { e.preventDefault(); adjust(-1); }
+    else if (k === 'r') reset();
+    else if (k === 'f') toggleFull();
+  });
+  // 버튼에 포커스가 남아 스페이스가 두 번 눌리는 것 방지
+  document.querySelectorAll('button').forEach(b => b.addEventListener('mouseup', () => b.blur()));
+
+  render();
+})();
+</script>
+</body>
+</html>
